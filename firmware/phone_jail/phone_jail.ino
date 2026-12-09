@@ -154,7 +154,8 @@ void updateLocked(unsigned long now, bool emergency) {
 void setup() {
   Serial.begin(9600);
   setupInputs();
-  hardwareSetup();
+  setupSensors();
+  setupUi();
   Serial.println("Phone Jail ready. STATE = IDLE");
 }
 

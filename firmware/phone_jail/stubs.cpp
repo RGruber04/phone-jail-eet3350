@@ -6,8 +6,12 @@
 // Change to false to test the "No phone found" path.
 const bool STUB_PHONE_PRESENT = true;
 
-void hardwareSetup() {
-  Serial.println("[stub] hardwareSetup");
+void setupSensors() {
+  Serial.println("[stub] setupSensors");
+}
+
+void setupUi() {
+  Serial.println("[stub] setupUi");
 }
 
 bool phoneDetected() {
