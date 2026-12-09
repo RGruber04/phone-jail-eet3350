@@ -1,3 +1,6 @@
+// Initializes the load cell and servo, detects phone presence,
+// and controls the locking and unlocking of the latch.
+
 #include "hardware.h"
 #include <HX711.h>
 #include <Servo.h>
