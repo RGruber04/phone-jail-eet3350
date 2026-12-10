@@ -1,47 +1,36 @@
-// Phone Jail - EET 3350 final project
-// Main state machine. Two states:
-//
-//   IDLE   --(Start + phone)----> LOCKED   lock latch, red LED, start countdown
-//   IDLE   --(Start, no phone)--> IDLE     "No phone found" for 3 s, yellow, error beep
-//   LOCKED --(timer hits 0)-----> IDLE     "Done!" for 3 s, green, chime, streak + 1
-//   LOCKED --(Emergency 5 s)----> IDLE     "Session failed" for 3 s, yellow, beep, streak = 0
-//
-// loop() never calls delay(): each pass reads inputs, then updates the state.
+// Phone Jail - main program
+// IDLE: waiting for Start. LOCKED: phone is locked in, timer running.
 
 #include "inputs.h"
 #include "hardware.h"
 
-// ---------- Settings ----------
-
-const bool DEMO_MODE = true;   // true: 1 minute lasts 1 second
+// Settings
+const bool DEMO_MODE = true;   // I use this so 1 minute = 1 second when testing
 const unsigned long MS_PER_MINUTE = DEMO_MODE ? 1000UL : 60000UL;
-const unsigned long MESSAGE_MS = 3000;   // how long result messages stay up
-const unsigned long REDRAW_MS = 1000;    // countdown redraw rate (avoids flicker)
+const unsigned long MESSAGE_MS = 3000;   // how long messages stay up
+const unsigned long REDRAW_MS = 1000;    // update the timer once a second
 const int POT_PIN = A0;
-
-// ---------- State ----------
 
 enum State { IDLE, LOCKED };
 State state = IDLE;
 
 int streak = 0;
 
-unsigned long sessionStart = 0;     // millis() when the lid locked
-unsigned long sessionLengthMs = 0;  // chosen length, in ms
-unsigned long lastDrawTime = 0;     // last countdown redraw
+unsigned long sessionStart = 0;
+unsigned long sessionLengthMs = 0;
+unsigned long lastDrawTime = 0;
 
-bool messageActive = false;         // a 3-second result message is on screen
+bool messageActive = false;
 unsigned long messageStart = 0;
-int lastShownMinutes = -1;          // idle screen only redraws when this changes
+int lastShownMinutes = -1;
 
-// ---------- Helpers ----------
-
-// Pot 0-1023 -> 15, 20, ... 90 minutes
+// Dial goes from 15 to 90 minutes in steps of 5
 int readSessionMinutes() {
   long raw = analogRead(POT_PIN);
   return 15 + 5 * (int)((raw * 15 + 511) / 1023);
 }
 
+// Show a message for a few seconds
 void showMessage(const char* line1, const char* line2, LedColor color, unsigned long now) {
   lcdShow(line1, line2);
   setLed(color);
@@ -49,9 +38,9 @@ void showMessage(const char* line1, const char* line2, LedColor color, unsigned 
   messageStart = now;
 }
 
+// Show time left as MM:SS
 void drawCountdown(unsigned long elapsed) {
   unsigned long remainingMs = sessionLengthMs - elapsed;
-  // Convert to "display seconds" (scaled in demo mode), rounded up so it starts at e.g. 15:00
   unsigned long secs = (remainingMs * 60 + MS_PER_MINUTE - 1) / MS_PER_MINUTE;
 
   char line1[17];
@@ -61,8 +50,9 @@ void drawCountdown(unsigned long elapsed) {
   lcdShow(line1, line2);
 }
 
+// Lock the box and start the timer
 void startSession(unsigned long now) {
-  int minutes = readSessionMinutes();   // dial is read here and ignored while locked
+  int minutes = readSessionMinutes();
   sessionLengthMs = minutes * MS_PER_MINUTE;
   sessionStart = now;
   messageActive = false;
@@ -77,6 +67,7 @@ void startSession(unsigned long now) {
   Serial.println(minutes);
 }
 
+// Unlock the box, then add to the streak or reset it
 void endSession(bool completed, unsigned long now) {
   unlockLatch();
   char line2[17];
@@ -92,12 +83,10 @@ void endSession(bool completed, unsigned long now) {
     playErrorBeep();
   }
 
-  lastShownMinutes = -1;   // force the idle screen to redraw after the message
+  lastShownMinutes = -1;   // redraw the idle screen after the message
   state = IDLE;
   Serial.println(completed ? "STATE -> IDLE (done)" : "STATE -> IDLE (emergency)");
 }
-
-// ---------- One function per state ----------
 
 void updateIdle(unsigned long now, bool startTapped, bool phoneIn) {
   if (startTapped) {
@@ -112,13 +101,13 @@ void updateIdle(unsigned long now, bool startTapped, bool phoneIn) {
     return;
   }
 
-  // Leave a result message up for 3 s
+  // I keep the message up for 3 seconds so you can actually read it
   if (messageActive) {
     if (now - messageStart < MESSAGE_MS) return;
     messageActive = false;
   }
 
-  // Normal idle screen: redraw only when the dial moves to a new step
+  // I only redraw when the dial changes so the screen doesn't flicker
   int minutes = readSessionMinutes();
   if (minutes != lastShownMinutes) {
     char line1[17];
@@ -137,7 +126,7 @@ void updateLocked(unsigned long now, bool emergency) {
     return;
   }
 
-  unsigned long elapsed = now - sessionStart;   // subtraction stays correct when millis() wraps
+  unsigned long elapsed = now - sessionStart;
   if (elapsed >= sessionLengthMs) {
     endSession(true, now);
     return;
@@ -148,8 +137,6 @@ void updateLocked(unsigned long now, bool emergency) {
     lastDrawTime = now;
   }
 }
-
-// ---------- Arduino entry points ----------
 
 void setup() {
   Serial.begin(9600);
@@ -162,8 +149,7 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // Read every input on every pass, whatever the state, so the
-  // button timers and the scale's 0.5 s settle check stay accurate.
+  // I check everything every loop so nothing gets missed
   bool startTapped = checkStartTap();
   bool emergency = checkEmergencyHold();
   bool phoneIn = phoneDetected();
